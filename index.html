@@ -1,0 +1,593 @@
+
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#aaff00">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Warzone Arsenal</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: #0b0e12;
+  color: white;
+  font-family: Arial, sans-serif;
+}
+header {
+  background: #151a20;
+  padding: 25px;
+  border-bottom: 3px solid #aaff00;
+}
+h1 { color: #aaff00; margin: 0; }
+main {
+  max-width: 1000px;
+  margin: auto;
+  padding: 20px;
+}
+.card {
+  background: #171d25;
+  border: 1px solid #303842;
+  border-radius: 12px;
+  padding: 22px;
+  margin-bottom: 16px;
+}
+button {
+  background: #aaff00;
+  color: black;
+  border: none;
+  padding: 14px;
+  border-radius: 8px;
+  font-weight: bold;
+  cursor: pointer;
+  width: 100%;
+}
+p { color: #a5aab3; }
+img { max-width: 100%; border-radius: 8px; }
+</style>
+</head>
+<body>
+<header>
+<h1>WARZONE ARSENAL</h1>
+<p>Dein persönlicher Waffen-Hub</p>
+</header>
+<main>
+<div class="card">
+<h2>📸 Waffen-Scanner</h2>
+<p>Lade einen Screenshot deiner Waffe hoch.</p>
+<input type="file" id="upload" accept="image/*" hidden>
+<button onclick="document.getElementById('upload').click()">
+Screenshot hochladen
+</button>
+<br><br>
+<img id="preview" alt="" hidden>
+</div>
+<div class="card">
+<h2>🎯 Meta-Baupläne</h2>
+<p>Demnächst: Empfehlungen passend zu deinem Waffenlevel.</p>
+</div>
+<div class="card">
+<h2>🧊 3D-Waffenansicht</h2>
+<p>Demnächst: Interaktive Waffenmodelle.</p>
+</div>
+<div class="card">
+<h2>📁 Meine Waffen</h2>
+<button onclick="bauplanSpeichern()">
+Aktuellen Bauplan speichern
+</button>
+
+<div id="sammlung"></div>
+<button onclick="backupErstellen()">
+Datensicherung herunterladen
+</button>
+<input type="file" id="backupUpload"
+  accept=".json" hidden
+  onchange="backupImportieren(event)">
+
+<button style="margin-top:10px"
+  onclick="document.getElementById('backupUpload').click()">
+Datensicherung importieren
+</button>
+
+<script>
+async function backupImportieren(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+
+  try {
+    const daten = JSON.parse(await file.text());
+
+    if (!Array.isArray(daten.bauplaene)) {
+      throw new Error('Ungültige Datensicherung');
+    }
+
+    if (!confirm(
+      'Vorhandene Sammlung durch Sicherung ersetzen?'
+    )) return;
+
+    localStorage.setItem(
+      'bauplaene', JSON.stringify(daten.bauplaene)
+    );
+
+    localStorage.setItem(
+      'arsenalKorrekturen',
+      JSON.stringify(daten.korrekturen || {})
+    );
+
+    localStorage.setItem(
+      'eigeneArsenalDB',
+      JSON.stringify(daten.datenbank ||
+      {waffen: [], aufsaetze: []})
+    );
+
+    alert('Datensicherung erfolgreich importiert!');
+    location.reload();
+
+  } catch (error) {
+    alert('Import fehlgeschlagen: ' + error.message);
+  }
+}
+</script>
+<script>
+function backupErstellen() {
+  const backup = {
+    bauplaene: JSON.parse(
+      localStorage.getItem('bauplaene') || '[]'
+    ),
+    korrekturen: JSON.parse(
+      localStorage.getItem('arsenalKorrekturen') || '{}'
+    ),
+    datenbank: JSON.parse(
+      localStorage.getItem('eigeneArsenalDB') ||
+      '{"waffen":[],"aufsaetze":[]}'
+    )
+  };
+
+  const datei = new Blob(
+    [JSON.stringify(backup)],
+    {type: 'application/json'}
+  );
+
+  const url = URL.createObjectURL(datei);
+  const link = document.createElement('a');
+
+  link.href = url;
+  link.download = 'Warzone-Arsenal-Backup.json';
+  link.click();
+
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+</script>
+<script>
+function bauplanSpeichern() {
+  const daten = document.getElementById('ergebnis').textContent;
+
+  if (!daten.startsWith('WAFFE:')) {
+    alert('Bitte zuerst einen Screenshot analysieren.');
+    return;
+  }
+
+  const liste = JSON.parse(
+    localStorage.getItem('bauplaene') || '[]'
+  );
+
+  liste.push(daten);
+
+  localStorage.setItem(
+    'bauplaene', JSON.stringify(liste)
+  );
+
+  sammlungAnzeigen();
+}
+
+function sammlungAnzeigen() {
+  const liste = JSON.parse(
+    localStorage.getItem('bauplaene') || '[]'
+  );
+
+  const container = document.getElementById('sammlung');
+  container.replaceChildren();
+
+  liste.forEach((bauplan, index) => {
+    const karte = document.createElement('div');
+    karte.className = 'card';
+
+    const inhalt = document.createElement('pre');
+    inhalt.style.whiteSpace = 'pre-wrap';
+    inhalt.textContent = bauplan;
+
+    const button = document.createElement('button');
+    button.textContent = 'Bauplan löschen';
+    button.onclick = () => {
+      liste.splice(index, 1);
+      localStorage.setItem(
+        'bauplaene', JSON.stringify(liste)
+      );
+      sammlungAnzeigen();
+    };
+
+    karte.append(inhalt, button);
+    container.appendChild(karte);
+  });
+}
+
+window.addEventListener('load', sammlungAnzeigen);
+</script>
+</div>
+</main><script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+
+<div class="card">
+<h2>🔍 Screenshot-Analyse</h2>
+<button onclick="analyseBild()">Screenshot analysieren</button>
+<p id="status"></p>
+<pre id="ergebnis" style="white-space:pre-wrap;"></pre>
+</div>
+
+<script>
+async function analyseBild() {
+  const file = document.getElementById('upload').files[0];
+  const status = document.getElementById('status');
+  const ergebnis = document.getElementById('ergebnis');
+
+  if (!file) {
+    status.textContent = 'Bitte zuerst einen Screenshot hochladen.';
+    return;
+  }
+
+  status.textContent = 'Analyse wird gestartet...';
+
+  try {const bild = await createImageBitmap(file);
+const canvas = document.createElement('canvas');
+
+canvas.width = bild.width * 2;
+canvas.height = bild.height * 2;
+
+const ctx = canvas.getContext('2d');
+
+ctx.filter = 'grayscale(100%) contrast(160%)';
+
+ctx.drawImage(
+  bild, 0, 0,
+  canvas.width, canvas.height
+);
+    const result = await Tesseract.recognize(
+      canvas,
+      'deu+eng',
+      {
+        logger: m => {
+          if (m.status === 'recognizing text') {
+            status.textContent = 'Analyse: ' +
+              Math.round(m.progress * 100) + '%';
+          }
+        }
+      }
+    );
+
+    const text = result.data.text.toUpperCase();
+
+const namensCanvas = document.createElement('canvas');
+
+namensCanvas.width = 1200;
+namensCanvas.height = 160;
+
+const nc = namensCanvas.getContext('2d');
+
+nc.filter = 'grayscale(100%) contrast(180%)';
+
+nc.drawImage(
+  bild,
+  bild.width * 0.07,
+  bild.height * 0.04,
+  bild.width * 0.24,
+  bild.height * 0.045,
+  0, 0, 1200, 160
+);
+
+const namensScan = await Tesseract.recognize(
+  namensCanvas,
+  'eng'
+);
+
+const waffe = namensScan.data.text
+  .trim()
+  .toUpperCase()
+  .replace(/[^A-Z0-9 -]/g, '')
+  || 'Nicht eindeutig erkannt';
+
+const level = text.match(/(\d+)\s*\/\s*(\d+)\s*FREISCHALTUNGEN/);
+
+const farbCanvas = document.createElement('canvas');
+farbCanvas.width = bild.width * 2;
+farbCanvas.height = bild.height * 2;
+
+const farbCtx = farbCanvas.getContext('2d');
+
+farbCtx.drawImage(
+  bild, 0, 0,
+  farbCanvas.width, farbCanvas.height
+);
+
+const pixel = farbCtx.getImageData(
+  0, 0, farbCanvas.width, farbCanvas.height
+);
+
+for (let i = 0; i < pixel.data.length; i += 4) {
+  const r = pixel.data[i];
+  const g = pixel.data[i + 1];
+  const b = pixel.data[i + 2];
+
+const tuerkis = g > 110 && b > 110
+  && g > r * 1.25 && b > r * 1.2;
+
+const wert = tuerkis ? 0 : 255;
+
+pixel.data[i] = wert;
+pixel.data[i + 1] = wert;
+pixel.data[i + 2] = wert;
+}
+farbCtx.putImageData(pixel, 0, 0);
+
+status.textContent = 'Aufsätze werden erkannt...';
+
+const bereiche = [
+  [0.150, 0.210, 0.150, 0.035],
+  [0.145, 0.430, 0.150, 0.035],
+  [0.320, 0.100, 0.150, 0.035],
+  [0.680, 0.105, 0.155, 0.035],
+  [0.855, 0.210, 0.140, 0.035],
+  [0.865, 0.400, 0.130, 0.035],
+  [0.345, 0.630, 0.150, 0.035],
+  [0.660, 0.635, 0.150, 0.035],
+  [0.795, 0.545, 0.170, 0.035]
+];
+
+const erkannt = [];
+
+const worker = await Tesseract.createWorker('deu+eng');
+
+try {
+  await worker.setParameters({
+    tessedit_pageseg_mode: '7'
+  });
+
+  for (let i = 0; i < bereiche.length; i++) {
+    const [x, y, w, h] = bereiche[i];
+
+    status.textContent =
+      'Analysiere Bildbereich ' + (i + 1) + '/5';
+
+    const ausschnitt = document.createElement('canvas');
+
+    ausschnitt.width = Math.round(bild.width * w * 3);
+    ausschnitt.height = Math.round(bild.height * h * 3);
+
+    const ac = ausschnitt.getContext('2d');
+
+    ac.filter = 'grayscale(100%) contrast(180%)';
+
+    ac.drawImage(
+      bild,
+      bild.width * x,
+      bild.height * y,
+      bild.width * w,
+      bild.height * h,
+      0, 0,
+      ausschnitt.width,
+      ausschnitt.height
+    );
+
+    const scan = await worker.recognize(ausschnitt);
+    const name = scan.data.text.trim();
+
+    const sauber = name.toUpperCase().trim();
+
+const leer = [
+  'LASER', 'VISIER', 'SCHAFT',
+  'GRIFF', 'UNTERLAUF', 'MAGAZIN',
+  'MUNITION', 'MÜNDUNG', 'LAUF'
+];
+
+if (
+  sauber.length >= 4 &&
+  !leer.includes(sauber) &&
+  !erkannt.includes(sauber)
+) {
+  erkannt.push(sauber);
+}
+  }
+} finally {
+  await worker.terminate();
+}const korrekturen = {
+  'X-28 NYX': 'X-58 NYX',
+  'FIX EVR7': 'FJX EVR7',
+  '68-SCHUSS-TROMMEL': '60-SCHUSS-TROMMEL',
+  'DOKSA 4F 305MM I': 'DOKSA 4F 305MM',
+  'MIRE-50-TAKTIKGRIFI': 'MIRE-50-TAKTIKGRIFF'
+};
+const gelernt = JSON.parse(
+  localStorage.getItem('arsenalKorrekturen') || '{}'
+);
+
+Object.assign(korrekturen, gelernt);
+
+let lernButton = document.getElementById('lernButton');
+
+if (!lernButton) {
+  lernButton = document.createElement('button');
+  lernButton.id = 'lernButton';
+  lernButton.textContent = 'Erkennungsfehler korrigieren';
+  ergebnis.after(lernButton);
+}
+
+lernButton.onclick = function() {
+  const falsch = prompt('Falsch erkannter Name:');
+  if (!falsch?.trim()) return;
+
+  const richtig = prompt('Richtiger Name:');
+  if (!richtig?.trim()) return;
+
+  gelernt[falsch.trim().toUpperCase()] =
+    richtig.trim().toUpperCase();
+
+  localStorage.setItem(
+    'arsenalKorrekturen',
+    JSON.stringify(gelernt)
+  );
+
+  analyseBild();
+};
+const waffenDB = [
+  'X-58 NYX',
+  'HAN 86',
+  'KASTOV 762'
+];
+
+const aufsaetzeDB = [
+  'DOKSA 4F 305MM',
+  'FJX EVR7',
+  'KEIN SCHAFT',
+  'BOK-980',
+  'MIRE-50-TAKTIKGRIFF',
+  'HANBIT LIGHTNING-7',
+  'FSS IS300',
+  'LOCUS PX3 GENEIGT',
+  '60-SCHUSS-TROMMEL',
+  'KASTOV DOGFIGHTER',
+  'FSS-FIRELINE-GRIFF',
+  'BCS-K 589MM-LAUF'
+];
+for (const name of Object.values(gelernt)) {
+  if (
+    !waffenDB.includes(name) &&
+    !aufsaetzeDB.includes(name)
+  ) {
+    aufsaetzeDB.push(name);
+  }
+}const eigeneDB = JSON.parse(
+  localStorage.getItem('eigeneArsenalDB') ||
+  '{"waffen":[],"aufsaetze":[]}'
+);
+
+waffenDB.push(...eigeneDB.waffen);
+aufsaetzeDB.push(...eigeneDB.aufsaetze);
+
+let dbButton = document.getElementById('dbButton');
+
+if (!dbButton) {
+  dbButton = document.createElement('button');
+  dbButton.id = 'dbButton';
+  dbButton.textContent = 'Datenbank erweitern';
+  dbButton.style.marginTop = '10px';
+  lernButton.after(dbButton);
+}
+
+dbButton.onclick = function() {
+  const typ = prompt('1 = Waffe, 2 = Aufsatz');
+
+  if (typ !== '1' && typ !== '2') return;
+
+  const name = prompt('Name eingeben:');
+
+  if (!name?.trim()) return;
+
+  const liste = typ === '1'
+    ? eigeneDB.waffen
+    : eigeneDB.aufsaetze;
+
+  const eintrag = name.trim().toUpperCase();
+
+  if (!liste.includes(eintrag)) {
+    liste.push(eintrag);
+  }
+
+  localStorage.setItem(
+    'eigeneArsenalDB',
+    JSON.stringify(eigeneDB)
+  );
+
+  alert('Erfolgreich hinzugefügt!');
+  analyseBild();
+};
+function abstand(a, b) {
+  let d = Array.from(
+    {length: a.length + 1},
+    (_, i) => [i]
+  );
+
+  for (let j = 0; j <= b.length; j++) d[0][j] = j;
+
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(
+        d[i-1][j] + 1,
+        d[i][j-1] + 1,
+        d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)
+      );
+    }
+  }
+
+  return d[a.length][b.length];
+}
+
+function korrigiere(name, datenbank) {
+  const text = name.toUpperCase().trim();
+
+  if (korrekturen[text]) return korrekturen[text];
+
+  const treffer = datenbank
+    .map(n => ({name: n, fehler: abstand(text, n)}))
+    .sort((a, b) => a.fehler - b.fehler);
+
+  if (
+    treffer[0] &&
+    treffer[0].fehler <= (text.length >= 10 ? 2 : 1) &&
+    (!treffer[1] || treffer[0].fehler < treffer[1].fehler)
+  ) {
+    return treffer[0].name;
+  }
+
+  return name;
+}
+
+const reserveName = waffenDB.find(n =>
+  text.replace(/[^A-Z0-9]/g, '').includes(
+    n.replace(/[^A-Z0-9]/g, '')
+  )
+);
+
+const waffeKorrigiert =
+  waffe === 'Nicht eindeutig erkannt'
+    ? (reserveName || waffe)
+    : korrigiere(waffe, waffenDB);
+
+const aufsaetzeKorrigiert = [...new Set(
+  erkannt
+    .map(a => korrigiere(a, aufsaetzeDB))
+    .filter(a => !/^(?:.?ISIER|.AGAZIN|..GAZIN|.?ASER|[+\]\s]+SCHAFT)$/i.test(a.trim()))
+)];
+ergebnis.textContent =
+  'WAFFE: ' + waffeKorrigiert +
+  '\n\nFREISCHALTUNGEN: ' +
+  (level ? level[1] + '/' + level[2] : 'Unbekannt') +
+  '\n\nERKANNTE AUFSÄTZE:\n' +
+  (erkannt.length ? aufsaetzeKorrigiert.join('\n') : 'Keine erkannt');
+    status.textContent = 'Analyse abgeschlossen!';
+  } catch (error) {
+    status.textContent = 'Fehler: ' + error.message;
+  }
+}
+</script>
+<script>
+document.getElementById('upload').onchange = function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const preview = document.getElementById('preview');
+  preview.src = URL.createObjectURL(file);
+  preview.hidden = false;
+};
+</script>
+</body>
+</html>
