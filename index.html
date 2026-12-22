@@ -67,7 +67,298 @@ Screenshot hochladen
 </div>
 <div class="card">
 <h2>🎯 Meta-Baupläne</h2>
-<p>Demnächst: Empfehlungen passend zu deinem Waffenlevel.</p>
+<button onclick="metaWaffeUebernehmen()">
+Erkannte Waffe übernehmen
+</button>
+
+<br><br>
+
+<label>Waffenname</label>
+<input id="metaWaffe" placeholder="Waffenname"
+style="width:100%;padding:12px;margin:10px 0">
+
+<label>Freischaltungen</label>
+<input id="metaLevel" type="text"
+placeholder="Wird automatisch erkannt" readonly
+style="width:100%;padding:12px;margin:10px 0;
+background:#0b0e12;color:#aaff00;
+border:1px solid #303842;border-radius:8px;
+font-weight:bold;">
+
+<label>Spielstil</label>
+<select id="metaStil"
+style="width:100%;padding:12px;margin:10px 0">
+  <option>Long Range</option>
+  <option>Close Range</option>
+  <option>Sniper Support</option>
+  <option>Sniper</option>
+</select>
+
+<button onclick="metaEmpfehlen()">
+Besten verfügbaren Bauplan ermitteln
+</button>
+
+<pre id="metaErgebnis"
+style="white-space:pre-wrap"></pre>
+
+<button onclick="metaBauplanHinzufuegen()">
+Meta-Bauplan zur Datenbank hinzufügen
+</button>
+<button style="margin-top:10px"
+onclick="metaKIRecherche()">
+Aktuelle Meta mit KI recherchieren
+</button>
+<button style="margin-top:10px"
+onclick="kiBauplanImportieren()">
+KI-Bauplan importieren
+</button>
+
+<script>
+function kiBauplanImportieren() {
+  const eingabe = prompt('JSON-Bauplan aus ChatGPT einfügen:');
+
+  if (!eingabe?.trim()) return;
+
+  try {
+    const daten = JSON.parse(
+      eingabe.trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '')
+    );
+
+    if (
+      typeof daten.waffe !== 'string' ||
+      typeof daten.stil !== 'string' ||
+      !Array.isArray(daten.aufsaetze) ||
+      !daten.aufsaetze.length ||
+      !daten.aufsaetze.every(a =>
+        typeof a === 'string' && a.trim())
+    ) {
+      throw new Error('Ungültiger Bauplan');
+    }
+
+    const stile = [
+      'Long Range', 'Close Range',
+      'Sniper Support', 'Sniper'
+    ];
+
+    const stil = stile.find(s =>
+      s.toLowerCase() === daten.stil.trim().toLowerCase()
+    );
+
+    if (!stil) throw new Error('Unbekannter Spielstil');
+
+    if (!confirm(
+      'Bauplan überprüfen und speichern?\n\n' +
+      daten.waffe + '\n' +
+      daten.aufsaetze.join('\n') +
+      '\n\nQuelle: ' + (daten.quelle || 'Unbekannt')
+    )) return;
+
+    const bewertung = Number(
+      prompt('Deine Bewertung von 1 bis 10:')
+    );
+
+    if (!Number.isFinite(bewertung) ||
+        bewertung < 1 || bewertung > 10) {
+      return alert('Ungültige Bewertung');
+    }
+
+    const db = JSON.parse(
+      localStorage.getItem('arsenalMetaDB') || '[]'
+    );
+
+    db.push({
+      waffe: daten.waffe.trim().toUpperCase(),
+      stil: stil,
+      aufsaetze: daten.aufsaetze.join('; '),
+      quelle: daten.quelle || 'Unbekannt',
+      stand: daten.stand || 'Unbekannt',
+      bewertung: bewertung
+    });
+
+    localStorage.setItem(
+      'arsenalMetaDB', JSON.stringify(db)
+    );
+
+    alert('KI-Bauplan erfolgreich importiert!');
+
+  } catch (error) {
+    alert('Import fehlgeschlagen: ' + error.message);
+  }
+}
+</script>
+<script>
+async function metaKIRecherche() {
+  const waffe = document.getElementById('metaWaffe').value;
+  const frei = document.getElementById('metaLevel').value;
+  const stil = document.getElementById('metaStil').value;
+
+  if (!waffe.trim()) {
+    return alert('Bitte zuerst eine Waffe auswählen.');
+  }
+
+  const anfrage =
+    'Recherchiere die aktuelle Warzone MW4 Meta für ' +
+    waffe + '. Mein Spielstil ist ' + stil +
+    '. Meine Freischaltungen: ' + (frei || 'Unbekannt') +
+    '. Nutze aktuelle öffentliche Quellen wie WZStats. ' +
+    'Berücksichtige aktuelle Spielupdates. ' +
+    'Nenne den besten verfügbaren Bauplan mit exakten ' +
+    'deutschen Aufsatznamen und Quellen. ' +
+    'Falls nicht eindeutig feststeht, welche Aufsätze ' +
+    'freigeschaltet sind, frage nach. Erfinde keine Daten. ' +
+'Gib bei einer belegten Empfehlung auch ein JSON-Objekt ' +
+'in folgendem Format aus: ' +
+'{"waffe":"","stil":"","aufsaetze":[],"quelle":"","stand":""}. ' +
+'Verwende vollständige Aufsatznamen und das Datum der Meta-Daten. ' +
+'Wenn Angaben fehlen, stelle Rückfragen.';
+
+  try {
+    await navigator.clipboard.writeText(anfrage);
+    alert('KI-Anfrage kopiert. In ChatGPT einfügen.');
+  } catch {
+    prompt('KI-Anfrage kopieren:', anfrage);
+  }
+}
+</script>
+
+<p>
+<a href="https://chatgpt.com/" target="_blank"
+rel="noopener noreferrer" style="color:#aaff00">
+ChatGPT zur Meta-Recherche öffnen
+</a>
+</p>
+<p>
+<a href="https://wzstats.gg/"
+target="_blank" rel="noopener noreferrer"
+style="color:#aaff00">Warzone Meta öffnen</a>
+</p>
+
+<script>
+function metaWaffeUebernehmen() {
+  const text = document.getElementById('ergebnis').textContent;
+  const name = text.match(/^WAFFE:\s*(.+)$/m);
+
+  if (name) {
+    document.getElementById('metaWaffe').value = name[1].trim();
+  } else {
+    alert('Bitte zuerst einen Screenshot analysieren.');
+  }
+}
+
+function metaBauplanHinzufuegen() {
+  const waffe = document.getElementById('metaWaffe')
+    .value.trim().toUpperCase();
+
+  if (!waffe) return alert('Waffenname eingeben.');
+
+  const stil = document.getElementById('metaStil').value;
+
+ const scanText =
+  document.getElementById('ergebnis').textContent;
+
+const vorschlag = (
+  scanText.split('ERKANNTE AUFSÄTZE:')[1] || ''
+).trim().split('\n').filter(Boolean).join('; ');
+
+const aufsaetze = prompt(
+  'Erkannte Aufsätze überprüfen:',
+  vorschlag
+);
+
+  if (!aufsaetze?.trim()) return;
+
+  const bewertung = Number(
+    prompt('Bewertung des Bauplans von 1 bis 10:')
+  );
+
+  if (!Number.isFinite(bewertung) ||
+      bewertung < 1 || bewertung > 10) {
+    return alert('Ungültige Bewertung.');
+  }
+
+  const db = JSON.parse(
+    localStorage.getItem('arsenalMetaDB') || '[]'
+  );
+
+  db.push({waffe, stil, aufsaetze, bewertung});
+
+  localStorage.setItem(
+    'arsenalMetaDB', JSON.stringify(db)
+  );
+
+  alert('Meta-Bauplan gespeichert!');
+}
+
+function metaEmpfehlen() {
+  const waffe = document.getElementById('metaWaffe')
+    .value.trim().toUpperCase();
+
+  const stil = document.getElementById('metaStil').value;
+
+  const ergebnis = document.getElementById('metaErgebnis');
+
+  const db = JSON.parse(
+    localStorage.getItem('arsenalMetaDB') || '[]'
+  );
+
+  let treffer = db.filter(b =>
+    b.waffe === waffe && b.stil === stil
+  ).sort((a, b) =>
+  (Date.parse(b.stand) || 0) -
+  (Date.parse(a.stand) || 0) ||
+  b.bewertung - a.bewertung
+);
+
+  if (!treffer.length) {
+    ergebnis.textContent =
+      'Noch keine passenden Meta-Baupläne gespeichert.';
+    return;
+  }
+
+  const alleFrei = confirm(
+    'Sind alle benötigten Aufsätze für diese Waffe freigeschaltet?'
+  );
+
+  if (!alleFrei) {
+    const eingabe = prompt(
+      'Freigeschaltete Aufsatznamen durch Semikolon trennen:'
+    );
+
+    if (eingabe === null) return;
+
+    const normal = s => s.trim().toUpperCase();
+
+    const frei = eingabe.split(';').map(normal);
+
+    treffer = treffer.filter(b =>
+      b.aufsaetze.split(';')
+        .map(normal)
+        .every(a => frei.includes(a))
+    );
+  }
+
+  if (!treffer.length) {
+    ergebnis.textContent =
+      'Kein vollständig verfügbarer Bauplan gefunden.';
+    return;
+  }
+
+  const bester = treffer[0];
+
+  ergebnis.textContent =
+    'BESTER VERFÜGBARER GESPEICHERTER BAUPLAN\n\n' +
+    bester.waffe + '\n' +
+    bester.stil + '\n' +
+    'Bewertung: ' + bester.bewertung + '/10\n\n' +
+    bester.aufsaetze.split(';').map(a => a.trim()).join('\n') +
+'\n\nQUELLE:\n' +
+(bester.quelle || 'Eigener Bauplan') +
+'\n\nDATENSTAND: ' +
+(bester.stand || 'Unbekannt');
+}
+</script>
 </div>
 <div class="card">
 <h2>🧊 3D-Waffenansicht</h2>
@@ -122,7 +413,12 @@ async function backupImportieren(event) {
       JSON.stringify(daten.datenbank ||
       {waffen: [], aufsaetze: []})
     );
-
+if (Array.isArray(daten.meta)) {
+  localStorage.setItem(
+    'arsenalMetaDB',
+    JSON.stringify(daten.meta)
+  );
+}
     alert('Datensicherung erfolgreich importiert!');
     location.reload();
 
@@ -134,6 +430,9 @@ async function backupImportieren(event) {
 <script>
 function backupErstellen() {
   const backup = {
+    meta: JSON.parse(
+  localStorage.getItem('arsenalMetaDB') || '[]'
+),
     bauplaene: JSON.parse(
       localStorage.getItem('bauplaene') || '[]'
     ),
@@ -573,8 +872,25 @@ ergebnis.textContent =
   '\n\nFREISCHALTUNGEN: ' +
   (level ? level[1] + '/' + level[2] : 'Unbekannt') +
   '\n\nERKANNTE AUFSÄTZE:\n' +
-  (erkannt.length ? aufsaetzeKorrigiert.join('\n') : 'Keine erkannt');
-    status.textContent = 'Analyse abgeschlossen!';
+  (aufsaetzeKorrigiert.length
+    ? aufsaetzeKorrigiert.join('\n')
+    : 'Keine erkannt');
+
+document.getElementById('metaWaffe').value =
+  waffeKorrigiert === 'Nicht eindeutig erkannt'
+    ? ''
+    : waffeKorrigiert;
+
+document.getElementById('metaLevel').value =
+  level ? level[1] + '/' + level[2] : '';
+
+document.getElementById('metaLevel').dataset.frei =
+  level ? level[1] : '';
+
+document.getElementById('metaLevel').dataset.gesamt =
+  level ? level[2] : '';
+
+status.textContent = 'Analyse abgeschlossen!';
   } catch (error) {
     status.textContent = 'Fehler: ' + error.message;
   }
